@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>TPA 全科潜能评估与SEM干预系统 | V11.0</title>
+    
+    <!-- Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* --- Design System --- */
+        :root {
+            --bg-base: #F8FAFC;
+            --surface: #FFFFFF;
+            --primary: #4F46E5;
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+
+        body { 
+            font-family: 'Inter', -apple-system, sans-serif; 
+            background-color: var(--bg-base); 
+            color: #1E293B; 
+            -webkit-font-smoothing: antialiased;
+            padding-bottom: calc(100px + var(--safe-bottom));
+        }
+        
+        h1, h2, h3, .serif { font-family: 'Noto Serif SC', serif; }
+
+        /* 卡片交互 */
+        .subject-card {
+            background: var(--surface);
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.02);
+            border: 1px solid #F1F5F9;
+            transition: all 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            position: relative;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        .subject-card:active { transform: scale(0.96); background: #F8FAFC; }
+        
+        /* 状态点 */
+        .status-dot {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            transition: all 0.3s;
+        }
+        .status-dot.empty { background: #CBD5E1; }
+        .status-dot.filled { 
+            background: #10B981; 
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15);
+            animation: pulse 2s infinite;
+        }
+
+        /* 评分按钮 (1-5 Scale) */
+        .score-btn {
+            height: 48px;
+            border-radius: 10px;
+            border: 1px solid #E2E8F0;
+            background: #F8FAFC;
+            color: #64748B;
+            font-weight: 600;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .score-btn.selected {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+            transform: translateY(-1px);
+        }
+
+        /* 悬浮栏 */
+        .floating-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(0,0,0,0.05);
+            padding: 16px 20px calc(16px + var(--safe-bottom));
+            z-index: 50;
+            display: flex;
+            justify-content: center;
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.04);
+        }
+
+        /* 动画 */
+        .modal-enter { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .modal-leave { animation: slideDown 0.2s ease-in forwards; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        @keyframes slideDown { from { transform: translateY(0); } to { transform: translateY(100%); } }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); } 70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); } 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); } }
+
+        /* 打印样式 */
+        @media print {
+            .no-print { display: none !important; }
+            body { padding: 0; background: white; }
+            .subject-card { border: 1px solid #ccc; box-shadow: none; break-inside: avoid; }
+            .print-break { page-break-before: always; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 导航栏 -->
+    <nav class="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-100 px-4 h-14 flex items-center justify-between no-print">
+        <div class="flex items-center gap-2" onclick="location.reload()">
+            <div class="w-8 h-8 bg-indigo-600 text-white rounded-lg flex items-center justify-center font-bold text-lg shadow-indigo-200 shadow-md">T</div>
+            <span class="font-bold text-slate-800 tracking-tight text-sm">TPA <span class="text-indigo-600">Protocol</span></span>
+        </div>
+        <div class="flex items-center gap-3">
+            <span class="text-[10px] font-medium text-slate-500 bg-slate-50 px-2 py-1 rounded-md border border-slate-100">
+                Student: <strong>Xiao Lin (G7)</strong>
+            </span>
+            <button onclick="if(confirm('重置所有评估数据？')){location.reload()}" class="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-red-500 rounded-full transition">
+                <i class="fas fa-trash-alt text-xs"></i>
+            </button>
+        </div>
+    </nav>
+
+    <!-- 主界面 -->
+    <main class="max-w-3xl mx-auto px-4 pt-6 w-full">
+
+        <!-- 1. 评估看板 -->
+        <section id="view-dashboard" class="animate-fade-in">
+            <div class="mb-8">
+                <span class="text-[10px] font-bold text-indigo-500 uppercase tracking-widest bg-indigo-50 px-2 py-1 rounded mb-2 inline-block">Double Reduction Policy Adapted</span>
+                <h1 class="text-2xl font-bold text-slate-900 serif mb-2">多元潜能动态评估</h1>
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    基于 <span class="font-semibold text-indigo-600">SRBCSS & Gardner MI</span> 理论框架。<br>
+                    请根据学生日常行为表现进行评分 (1=从未观察到, 5=持续观察到)。
+                </p>
+            </div>
+
+            <!-- 进度 -->
+            <div class="flex items-center justify-between mb-4 px-1">
+                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Assessment Status</span>
+                <span class="text-xs font-medium text-white bg-slate-900 px-2 py-0.5 rounded-full shadow-sm" id="progress-badge">0 / 9 Completed</span>
+            </div>
+
+            <!-- 学科网格 -->
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8">
+                <!-- 由 JS 生成卡片 -->
+                <div id="grid-container" class="contents"></div>
+            </div>
+        </section>
+
+        <!-- 底部悬浮按钮 -->
+        <div class="floating-bar no-print">
+            <button id="btn-generate" onclick="generateReport()" class="w-full max-w-md bg-slate-200 text-slate-400 h-12 rounded-full font-bold text-sm transition flex items-center justify-center gap-2 shadow-none cursor-not-allowed active:scale-95" disabled>
+                <i class="fas fa-lock"></i> 完成评估以生成报告
+            </button>
+        </div>
+
+        <!-- 2. 评估模态框 (题目页) -->
+        <div id="modal-assessment" class="fixed inset-0 z-50 hidden bg-white flex flex-col">
+            <div class="h-14 border-b border-slate-100 flex items-center justify-between px-4 shrink-0 bg-white/90 backdrop-blur">
+                <button onclick="closeModal()" class="w-8 h-8 flex items-center justify-center text-slate-500 active:bg-slate-100 rounded-full transition">
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <h3 class="font-bold text-slate-800 text-lg" id="modal-title">Assessment</h3>
+                <div class="w-8"></div>
+            </div>
+
+            <div class="flex-grow overflow-y-auto p-5 bg-slate-50" id="questions-container">
+                <!-- 题目注入区域 -->
+            </div>
+
+            <div class="p-4 bg-white border-t border-slate-100 shrink-0 pb-safe">
+                <div class="flex justify-between items-center mb-3 px-1">
+                    <span class="text-[10px] text-slate-400 bg-slate-100 px-2 py-1 rounded font-mono" id="modal-source-tag">Loading</span>
+                    <span class="text-[10px] text-slate-400 font-medium">1 (从未) - 5 (总是)</span>
+                </div>
+                <button onclick="submitAssessment()" class="w-full bg-indigo-600 text-white h-12 rounded-xl font-bold shadow-lg shadow-indigo-200 active:scale-[0.98] transition">
+                    确认提交 (Confirm)
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. 报告页面 -->
+        <section id="view-report" class="hidden pb-20">
+            <!-- 头部 -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">Dual Profile System</span>
+                    <button onclick="window.print()" class="w-8 h-8 bg-slate-100 text-slate-600 rounded-full flex items-center justify-center active:scale-90 transition no-print">
+                        <i class="fas fa-print text-xs"></i>
+                    </button>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900 serif mb-1">学生潜能发展画像</h1>
+                <p class="text-xs text-slate-500">基于“双减”背景下的 TPA 动态评估协议生成</p>
+                
+                <div class="flex gap-2 mt-4">
+                    <span class="px-2 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded">G7 Xiao Lin</span>
+                    <span class="px-2 py-1 bg-green-100 text-green-700 text-[10px] font-bold rounded" id="report-status-badge">Analysis Ready</span>
+                </div>
+            </div>
+
+            <!-- 数据警告 -->
+            <div id="missing-data-alert" class="hidden mb-6 p-4 bg-amber-50 border border-amber-100 rounded-xl flex items-start gap-3">
+                <i class="fas fa-exclamation-triangle text-amber-500 mt-0.5 text-xs"></i>
+                <div>
+                    <h4 class="text-xs font-bold text-amber-800">数据不完整</h4>
+                    <p class="text-xs text-amber-700 mt-1">未评估科目: <span id="missing-subjects" class="font-mono"></span>。报告准确性可能受影响。</p>
+                </div>
+            </div>
+
+            <!-- 雷达图 -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 mb-6">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <i class="fas fa-chart-radar text-indigo-500"></i> 能力分布雷达 (Max: 5.0)
+                </h3>
+                <div class="relative h-64 w-full flex justify-center items-center">
+                    <canvas id="radarChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 强项与潜能 -->
+            <div class="grid grid-cols-1 gap-4 mb-8">
+                <!-- 强项: Manifested Strength -->
+                <div class="bg-emerald-50/80 p-5 rounded-2xl border border-emerald-100">
+                    <h4 class="font-bold text-emerald-800 text-sm mb-2 flex items-center gap-2">
+                        <i class="fas fa-star text-emerald-500"></i> 显著强项 (Manifested Strength)
+                    </h4>
+                    <p class="text-[10px] text-emerald-600/80 mb-3">Score 21-25 (Top 15%) | 策略: ZPD加速 & 深度挑战</p>
+                    <div id="strengths-list" class="space-y-1 text-sm text-emerald-900 font-medium"></div>
+                </div>
+
+                <!-- 潜能: Latent Potential -->
+                <div class="bg-blue-50/80 p-5 rounded-2xl border border-blue-100">
+                    <h4 class="font-bold text-blue-800 text-sm mb-2 flex items-center gap-2">
+                        <i class="fas fa-seedling text-blue-500"></i> 潜能发展区 (Latent Potential)
+                    </h4>
+                    <p class="text-[10px] text-blue-600/80 mb-3">Score 15-20 (15-40%) | 策略: SEM丰富 & 兴趣激发</p>
+                    <div id="potential-list" class="space-y-1 text-sm text-blue-900 font-medium"></div>
+                </div>
+            </div>
+
+            <!-- 详细建议卡片 -->
+            <div>
+                <h3 class="text-lg font-bold text-slate-900 mb-4 px-1 flex items-center gap-2 serif">
+                    <i class="fas fa-file-signature text-indigo-600"></i> 差异化干预建议书
+                </h3>
+                <p class="text-xs text-slate-500 px-1 mb-4">包含针对教师、学生及家长的三维支持策略。</p>
+                <div id="recommendations-container" class="space-y-5">
+                    <!-- Cards injected here -->
+                </div>
+            </div>
+
+            <!-- 引用 -->
+            <div class="mt-12 pt-6 border-t border-slate-200 text-[10px] text-slate-400 px-2">
+                <p class="font-bold mb-2 uppercase">Theoretical Frameworks:</p>
+                <ul class="list-disc pl-4 space-y-1 opacity-80">
+                    <li><strong>Protocol:</strong> TPA in Modern Chinese K-12 Context (2025).</li>
+                    <li><strong>Assessment:</strong> Renzulli’s SRBCSS & Gardner’s MI.</li>
+                    <li><strong>Intervention:</strong> Kaplan’s Depth & Complexity, Vygotsky’s ZPD.</li>
+                    <li><strong>Logic:</strong> Dual Profile System (Strength vs. Potential).</li>
+                </ul>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- 1. 新版 TPA 题库 (Source: TPA Protocol Report) ---
+        // Scale: 1-5 (Total 25)
+        const subjectDB = {
+            chinese: { 
+                id: 'chinese', icon: 'fa-book-reader', color: 'rose', title: "语文 (Yuwen)", 
+                source: "SRBCSS Reading / Communication", 
+                questions: [
+                    "CN-01: 是否在口语或写作中自发使用精准的成语或典故来表达复杂情感？(词汇深度)",
+                    "CN-02: 阅读时是否挑战标准答案，或发现人物动机中的矛盾点？(批判性诠释)",
+                    "CN-03: 是否展现出极强的语感，能直觉地发现语病或韵律问题？(审美敏感性)",
+                    "CN-04: 作文是否偏离“八股”套路，尝试独特的叙事视角或结构？(叙事原创性)",
+                    "CN-05: 能否将古典文学的主题迁移到现代社会问题中？(原则迁移)"
+                ]
+            },
+            math: { 
+                id: 'math', icon: 'fa-calculator', color: 'blue', title: "数学 (Shuxue)", 
+                source: "SRBCSS Math / Gardner Logical", 
+                questions: [
+                    "MA-01: 是否经常跳过中间步骤，凭借直觉直接得出正确答案？(直觉抽象)",
+                    "MA-02: 是否在教学之前就发现了数学规律（如奇数与平方的关系）？(模式识别)",
+                    "MA-03: 是否喜欢修改题目条件（'如果是负数会怎样？'）来探索边界？(问题发现)",
+                    "MA-04: 面对全班无法解决的奥数难题，是否展现出极强的韧性？(复杂性坚持)",
+                    "MA-05: 是否关注公式背后的'证明'或'为什么'，而非仅仅背诵？(结构分析)"
+                ]
+            },
+            english: { 
+                id: 'english', icon: 'fa-language', color: 'indigo', title: "英语 (EFL)", 
+                source: "SRBCSS Comm / Dramatics", 
+                questions: [
+                    "EN-01: 即使词汇不足，是否仍愿意通过迂回描述或手势大胆表达？(语言冒险)",
+                    "EN-02: 是否能自然模仿母语者的口音、语调和韵律？(韵律模仿)",
+                    "EN-03: 是否主动询问语言背后的文化背景（幽默、习俗）？(文化好奇)",
+                    "EN-04: 是否主动寻找同义词来表达细微的含义差别？(同义词精确性)",
+                    "EN-05: 在角色扮演中，是否能通过声音和情感充分体现角色？(戏剧投入)"
+                ]
+            },
+            science: { 
+                id: 'science', icon: 'fa-flask', color: 'emerald', title: "科学 (Kexue)", 
+                source: "SRBCSS Science / Gardner Naturalist", 
+                questions: [
+                    "SC-01: 习惯性问'为什么'和'如何'，探究现象背后的机制？(因果好奇)",
+                    "SC-02: 在实验或户外，能观察到他人忽视的微小细节或模式？(观察敏锐度)",
+                    "SC-03: 面对异常现象，能自发生成多种假设来解释？(假设生成)",
+                    "SC-04: 能独立从原始数据或图表中得出正确结论或发现异常？(数据解读)",
+                    "SC-05: 实验失败时，表现出兴奋并试图'调试'而非沮丧？(实验韧性)"
+                ]
+            },
+            it: { 
+                id: 'it', icon: 'fa-laptop-code', color: 'cyan', title: "信息 (IT)", 
+                source: "SRBCSS Tech / Planning", 
+                questions: [
+                    "IT-01: 无需正式指导，通过试错快速掌握新软件？(直觉习得)",
+                    "IT-02: 面对复杂任务，能自然地将其分解为有序的小步骤？(算法拆解)",
+                    "IT-03: 在代码除错时表现出极度的耐心和系统性逻辑？(调试坚持)",
+                    "IT-04: 使用技术创造原创产品（游戏/网站），而非仅仅消费？(数字创造)",
+                    "IT-05: 同学遇到技术问题时，能清晰地通过'教学'解决？(技术领导力)"
+                ]
+            },
+            art: { 
+                id: 'art', icon: 'fa-palette', color: 'purple', title: "美术 (Arts)", 
+                source: "SRBCSS Artistic / Gardner Spatial", 
+                questions: [
+                    "AR-01: 自发涂鸦表达想法，并随时间添加复杂细节？(视觉流畅性)",
+                    "AR-02: 作品展现出超越年龄的透视理解和独特构图？(空间视角)",
+                    "AR-03: 愿意以非传统方式实验材料以获得特殊效果？(材料实验)",
+                    "AR-04: 对自己的作品挑剔，经常为了美学质量反复修改？(批判性选择)",
+                    "AR-05: 能将抽象概念（如'自由'）有效地转化为视觉隐喻？(视觉隐喻)"
+                ]
+            },
+            music: { 
+                id: 'music', icon: 'fa-music', color: 'fuchsia', title: "音乐 (Music)", 
+                source: "SRBCSS Musical", 
+                questions: [
+                    "MU-01: 能察觉他人忽略的细微音高或音色差异（如走音）？(听觉辨别)",
+                    "MU-02: 对节奏有身体反应，能轻松保持准确速度？(节奏敏感)",
+                    "MU-03: 听过一两次后就能准确重现旋律？(旋律记忆)",
+                    "MU-04: 喜欢即兴创作曲调或修改现有歌曲？(即兴创造)",
+                    "MU-05: 对音乐表现出深刻的情感反应或沉浸感？(情感连接)"
+                ]
+            },
+            pe: { 
+                id: 'pe', icon: 'fa-running', color: 'orange', title: "体育 (PE)", 
+                source: "MI Bodily / Leadership", 
+                questions: [
+                    "PE-01: 展示卓越的平衡协调，演示后能迅速掌握新动作？(动觉掌握)",
+                    "PE-02: 在团队运动中预判对手动作，展现'球商'？(战术智慧)",
+                    "PE-03: 自然地组织队友，指挥比赛或鼓励他人？(团队领导力)",
+                    "PE-04: 即使疲劳或落后，仍保持高强度的努力？(身体毅力)",
+                    "PE-05: 在舞蹈或运动中能有效地用身体表达情感？(表现性动作)"
+                ]
+            },
+            psych: { 
+                id: 'psych', icon: 'fa-brain', color: 'teal', title: "心理 (SEL)", 
+                source: "Gardner Intra/Interpersonal", 
+                questions: [
+                    "PY-01: 对他人情绪极度敏感，先于老师察觉同学的不适？(同理心)",
+                    "PY-02: 能识别自身情绪并独立使用策略自我调节？(自我调节)",
+                    "PY-03: 自然地吸引同伴跟随，能引导群体行为？(社会影响力)",
+                    "PY-04: 冲突发生时，充当自然调解人提出双赢方案？(冲突解决)",
+                    "PY-05: 了解自己的学习优势和弱点，并设定现实目标？(元认知)"
+                ]
+            }
+        };
+
+        // --- 2. 状态管理 ---
+        let appState = {
+            currentSubject: null,
+            data: {}, // { subject_key: [score1, score2...] }
+            completedCount: 0
+        };
+
+        // 初始化 Grid
+        const gridEl = document.getElementById('grid-container');
+        Object.values(subjectDB).forEach(sub => {
+            gridEl.innerHTML += `
+                <div onclick="openAssessment('${sub.id}')" class="subject-card p-4 flex flex-col items-center text-center gap-3 cursor-pointer" id="card-${sub.id}">
+                    <div class="status-dot empty" id="status-${sub.id}"></div>
+                    <div class="w-10 h-10 rounded-xl bg-${sub.color}-50 text-${sub.color}-600 flex items-center justify-center text-lg shadow-sm border border-${sub.color}-100">
+                        <i class="fas ${sub.icon}"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-700 text-sm">${sub.title.split(' ')[0]}</h3>
+                        <p class="text-[9px] text-slate-400 mt-0.5 font-medium tracking-tight">TPA Protocol</p>
+                    </div>
+                </div>
+            `;
+        });
+
+        // --- 3. 核心交互 ---
+
+        function openAssessment(id) {
+            appState.currentSubject = id;
+            const cfg = subjectDB[id];
+            
+            document.getElementById('modal-title').innerText = cfg.title;
+            document.getElementById('modal-source-tag').innerText = `Ref: ${cfg.source}`;
+            
+            const container = document.getElementById('questions-container');
+            container.innerHTML = '';
+
+            cfg.questions.forEach((qText, idx) => {
+                const savedVal = appState.data[id] ? appState.data[id][idx] : null;
+                const [code, text] = qText.split(': ');
+                
+                const html = `
+                    <div class="mb-8">
+                        <div class="flex gap-2 mb-3">
+                            <span class="text-xs font-bold text-slate-300 bg-slate-100 px-1.5 py-0.5 rounded h-fit font-mono">${code}</span>
+                            <p class="font-bold text-slate-800 text-sm leading-relaxed">${text}</p>
+                        </div>
+                        <div class="grid grid-cols-5 gap-2">
+                            ${[1,2,3,4,5].map(val => `
+                                <label class="cursor-pointer group relative">
+                                    <input type="radio" name="q${idx}" value="${val}" class="peer sr-only" ${savedVal===val ? 'checked' : ''}>
+                                    <div class="score-btn peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-checked:shadow-md">
+                                        ${val}
+                                    </div>
+                                </label>
+                            `).join('')}
+                        </div>
+                        <div class="flex justify-between mt-1 px-1">
+                            <span class="text-[9px] text-slate-300">从不</span>
+                            <span class="text-[9px] text-slate-300">总是</span>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += html;
+            });
+
+            const modal = document.getElementById('modal-assessment');
+            modal.classList.remove('hidden');
+            modal.classList.add('modal-enter');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('modal-assessment');
+            modal.classList.remove('modal-enter');
+            modal.classList.add('modal-leave');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('modal-leave');
+            }, 200);
+        }
+
+        function submitAssessment() {
+            const id = appState.currentSubject;
+            const answers = [];
+            
+            for(let i=0; i<5; i++) {
+                const el = document.querySelector(`input[name="q${i}"]:checked`);
+                if(!el) { alert('请完成所有题目以确保数据准确。'); return; }
+                answers.push(parseInt(el.value));
+            }
+
+            if (!appState.data[id]) appState.completedCount++;
+            appState.data[id] = answers;
+
+            // Update UI
+            const dot = document.getElementById(`status-${id}`);
+            dot.classList.remove('empty');
+            dot.classList.add('filled');
+            
+            const btn = document.getElementById('btn-generate');
+            btn.disabled = false;
+            btn.className = "w-full max-w-md bg-indigo-600 text-white h-12 rounded-full font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-200 active:scale-95";
+            btn.innerHTML = `<i class="fas fa-file-invoice"></i> 生成 TPA 综合画像`;
+            
+            document.getElementById('progress-badge').innerText = `${appState.completedCount} / 9 Completed`;
+            closeModal();
+        }
+
+        // --- 4. 报告生成与推荐逻辑 (Source: Portfolio Framework) ---
+
+        function generateReport() {
+            if (appState.completedCount === 0) return;
+
+            // Switch View
+            document.getElementById('view-dashboard').classList.add('hidden');
+            document.querySelector('.floating-bar').classList.add('hidden');
+            document.getElementById('view-report').classList.remove('hidden');
+            window.scrollTo(0,0);
+
+            // Process Data
+            const labels = [];
+            const dataSet = [];
+            const strengths = [];
+            const potentials = [];
+            const missing = [];
+            
+            const rawScores = {};
+
+            Object.values(subjectDB).forEach(sub => {
+                labels.push(sub.title.split(' ')[0]);
+                if (appState.data[sub.id]) {
+                    const total = appState.data[sub.id].reduce((a,b)=>a+b, 0);
+                    const avg = total / 5;
+                    dataSet.push(avg);
+                    rawScores[sub.id] = { total, avg };
+
+                    // Logic: Score 21-25 (Avg 4.2+) = Strength
+                    // Logic: Score 15-20 (Avg 3.0-4.0) = Potential
+                    if (total >= 21) {
+                        strengths.push({ ...sub, val: total });
+                    } else if (total >= 15) {
+                        potentials.push({ ...sub, val: total });
+                    }
+                } else {
+                    dataSet.push(0);
+                    missing.push(sub.title.split(' ')[0]);
+                    rawScores[sub.id] = { total: 0, avg: 0 };
+                }
+            });
+
+            // Alerts
+            if (missing.length > 0) {
+                document.getElementById('missing-data-alert').classList.remove('hidden');
+                document.getElementById('missing-subjects').innerText = missing.join(', ');
+            }
+
+            // Radar Chart
+            new Chart(document.getElementById('radarChart'), {
+                type: 'radar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '能力倾向',
+                        data: dataSet,
+                        backgroundColor: 'rgba(79, 70, 229, 0.2)',
+                        borderColor: '#4F46E5',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#4F46E5'
+                    }]
+                },
+                options: {
+                    scales: { r: { min: 0, max: 5, ticks: { stepSize: 1, display: false } } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+
+            // Fill Lists
+            const sList = document.getElementById('strengths-list');
+            const pList = document.getElementById('potential-list');
+            const rContainer = document.getElementById('recommendations-container');
+
+            sList.innerHTML = strengths.length ? '' : '<span class="text-slate-400 italic">未检测到显著强项 (Score < 21)</span>';
+            strengths.forEach(s => {
+                sList.innerHTML += `<div class="flex justify-between border-b border-emerald-200/50 pb-1"><span>${s.title}</span> <strong>${s.val}/25</strong></div>`;
+                rContainer.innerHTML += generateAdviceCard(s.id, 'strength');
+            });
+
+            pList.innerHTML = potentials.length ? '' : '<span class="text-slate-400 italic">未检测到潜能区 (Score < 15)</span>';
+            potentials.forEach(p => {
+                pList.innerHTML += `<div class="flex justify-between border-b border-blue-200/50 pb-1"><span>${p.title}</span> <strong>${p.val}/25</strong></div>`;
+                rContainer.innerHTML += generateAdviceCard(p.id, 'potential');
+            });
+        }
+
+        // --- 核心：干预建议生成器 (Source 2: Frameworks) ---
+        function generateAdviceCard(subjectId, type) {
+            const sub = subjectDB[subjectId];
+            const isHigh = type === 'strength';
+            
+            const badge = isHigh 
+                ? `<span class="bg-emerald-100 text-emerald-800 px-2 py-1 rounded text-[10px] font-bold">显著强项 · Type III</span>`
+                : `<span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-[10px] font-bold">潜能发展 · Type I/II</span>`;
+
+            // Content Strategy Database
+            const strategies = {
+                chinese: {
+                    strength: {
+                        teacher: "<b>ZPD加速:</b> 引入原本属于高年级的文言文原典（如《战国策》）。<br><b>Kaplan深度:</b> 使用“伦理(Ethics)”图标，辩论文学人物行为的道德正当性。",
+                        student: "<b>角色: 文学评论家。</b> 开展Type III研究：追踪“英雄”原型从神话到现代电影的演变。",
+                        parent: "<b>家庭支持:</b> 参观历史遗迹，提供非简化的经典文学藏书，鼓励孩子撰写书评发表。"
+                    },
+                    potential: {
+                        teacher: "<b>SEM Type I:</b> 邀请诗人或记者分享职业经历。<br><b>Kaplan视角:</b> 重写故事，尝试用配角或无生命物体的视角叙事。",
+                        student: "<b>尝试:</b> 不要局限于标准作文。尝试写剧本、歌词或制作播客。",
+                        parent: "<b>家庭支持:</b> 鼓励阅读科幻或侦探小说（兴趣优先），不仅限于课本。讨论电影中的台词。"
+                    }
+                },
+                math: {
+                    strength: {
+                        teacher: "<b>课程压缩:</b> 免修已掌握的练习，换取时间进行<b>数据科学项目</b>（如食堂排队建模）。<br><b>Kaplan语言:</b> 教授集合论或布尔逻辑。",
+                        student: "<b>角色: 数据科学家。</b> 学习Python或R语言，用数据解释校园现象。",
+                        parent: "<b>家庭支持:</b> 寻找校外奥数导师或参加AOPS社区。玩复杂的策略桌游（如Go/Chess）。"
+                    },
+                    potential: {
+                        teacher: "<b>Type II 技能:</b> 教授解题启发法（倒推法、绘图法）。<br><b>Kaplan跨学科:</b> 探索音乐中的数学（频率与比例）。",
+                        student: "<b>尝试:</b> 玩逻辑解谜游戏。不要只关注计算速度，要关注解题思路。",
+                        parent: "<b>家庭支持:</b> 减少对计算错误的指责，玩数独或逻辑狗，强调“数学很有趣”。"
+                    }
+                },
+                english: {
+                    strength: {
+                        teacher: "<b>真实情境:</b> 组织模拟联合国(MUN)或辩论。分析不同媒体对同一新闻的措辞偏差。<br><b>Kaplan多视角:</b> 比较CNN与China Daily的报道。",
+                        student: "<b>角色: 国际记者。</b> 为真实观众写作（如校刊英语版），尝试说服性写作。",
+                        parent: "<b>家庭支持:</b> 观看无字幕的英文纪录片/TED。讨论全球时事。"
+                    },
+                    potential: {
+                        teacher: "<b>支架教学:</b> 使用齐读或小组分享降低焦虑。<br><b>Type I:</b> 引入学生感兴趣的英文资源（如游戏攻略、动漫英配）。",
+                        student: "<b>尝试:</b> 在玩游戏或看剧时注意英语表达。模仿角色的语音语调。",
+                        parent: "<b>家庭支持:</b> 创造低压力的英语环境，如一起听英文歌，不纠正每一个语法错误。"
+                    }
+                },
+                science: {
+                    strength: {
+                        teacher: "<b>Type III:</b> 指导长期的科学探究项目（控制变量、收集数据）。<br><b>Kaplan伦理:</b> 讨论AI或基因编辑的伦理问题。",
+                        student: "<b>角色: 首席研究员。</b> 设计并执行一个持续一个月的环境观测实验。",
+                        parent: "<b>家庭支持:</b> 允许家里搞得“乱一点”（实验空间）。参观科技馆，订阅科学期刊。"
+                    },
+                    potential: {
+                        teacher: "<b>技能训练:</b> 教授如何做实验笔记和绘图。<br><b>体验式学习:</b> 使用Maker套件进行物理构建。",
+                        student: "<b>尝试:</b> 观察身边的自然现象，记录“我发现了什么”。尝试修理坏掉的玩具。",
+                        parent: "<b>家庭支持:</b> 一起种植植物或烹饪（化学反应），鼓励问“为什么”。"
+                    }
+                },
+                it: {
+                    strength: {
+                        teacher: "<b>ZPD加速:</b> 从图形化编程转向文本代码(Python)。<br><b>真实问题:</b> 委托开发班级图书管理系统或网页。",
+                        student: "<b>角色: 全栈工程师。</b> 关注用户体验(UX)，不仅仅是代码逻辑。",
+                        parent: "<b>家庭支持:</b> 提供高阶编程课程资源。讨论技术伦理（隐私、算法偏见）。"
+                    },
+                    potential: {
+                        teacher: "<b>游戏化:</b> 使用Minecraft Edu或Roblox Studio进行设计。<br><b>Type I:</b> 展示技术职业的多样性（不仅是程序员）。",
+                        student: "<b>尝试:</b> 从“玩”游戏转变为“做”游戏关卡。",
+                        parent: "<b>家庭支持:</b> 鼓励使用电脑进行创造（画图、制作视频），而不仅仅是看视频。"
+                    }
+                },
+                art: {
+                    strength: {
+                        teacher: "<b>作品集:</b> 策划个人微型展览。<br><b>深度:</b> 研究特定媒介（如油画）的大师技法。",
+                        student: "<b>角色: 策展人/艺术家。</b> 撰写创作阐述，解释作品背后的隐喻。",
+                        parent: "<b>家庭支持:</b> 购买专业级的美术材料。参观画廊并讨论作品的含义。"
+                    },
+                    potential: {
+                        teacher: "<b>跨学科:</b> 允许用“视觉笔记”代替文字作业。<br><b>Type I:</b> 虚拟博物馆导览。",
+                        student: "<b>尝试:</b> 随身携带涂鸦本。尝试不同的材料（拼贴、泥塑）。",
+                        parent: "<b>家庭支持:</b> 肯定孩子的非写实画作。在家中展示孩子的作品。"
+                    }
+                },
+                music: {
+                    strength: {
+                        teacher: "<b>Kaplan结构:</b> 教授乐理和作曲（音乐的数学）。<br><b>Type III:</b> 使用GarageBand创作原创曲目。",
+                        student: "<b>角色: 作曲家。</b> 尝试为一段视频配乐，控制情绪的流动。",
+                        parent: "<b>家庭支持:</b> 支持学习乐理。带孩子去听现场音乐会。"
+                    },
+                    potential: {
+                        teacher: "<b>Type I:</b> 接触多元音乐流派（爵士、世界音乐）。<br><b>体验:</b> 尝试不同的乐器寻找手感。",
+                        student: "<b>尝试:</b> 玩节奏类游戏。闭上眼听音乐，分辨不同的乐器。",
+                        parent: "<b>家庭支持:</b> 营造音乐背景环境。一起唱歌，不评价好坏。"
+                    }
+                },
+                pe: {
+                    strength: {
+                        teacher: "<b>领导力:</b> 担任队长或裁判。分析比赛录像制定战术。<br><b>Kaplan规则:</b> 深度研究比赛规则和裁判法。",
+                        student: "<b>角色: 教练/战术分析师。</b> 为队友设计训练计划。",
+                        parent: "<b>家庭支持:</b> 支持参加竞技体育。赛后复盘讨论策略而非输赢。"
+                    },
+                    potential: {
+                        teacher: "<b>个人追求:</b> 关注个人项目（瑜伽、武术）。<br><b>生物力学:</b> 解释动作背后的物理原理。",
+                        student: "<b>尝试:</b> 设定“个人最好成绩(PB)”目标，与自己比赛。",
+                        parent: "<b>家庭支持:</b> 周末进行家庭户外活动。关注运动乐趣和健康，而非竞技。"
+                    }
+                },
+                psych: {
+                    strength: {
+                        teacher: "<b>服务学习:</b> 组织同伴调解或心理社团。<br><b>Kaplan伦理:</b> 讨论复杂的道德两难问题。",
+                        student: "<b>角色: 社区领袖/咨询师。</b> 进行校园微调查（如压力来源），提出改进建议。",
+                        parent: "<b>家庭支持:</b> 鼓励参与志愿者服务。与孩子深入探讨人际关系问题。"
+                    },
+                    potential: {
+                        teacher: "<b>协作角色:</b> 指派需要协商的小组角色。<br><b>内省:</b> 指导撰写反思日记。",
+                        student: "<b>尝试:</b> 练习在冲突中停顿三秒。写情绪日记。",
+                        parent: "<b>家庭支持:</b> 示范情绪调节。多问“你当时是什么感觉？”而非“你做了什么？”。"
+                    }
+                }
+            };
+
+            const content = strategies[subjectId] ? strategies[subjectId][type] : null;
+            if(!content) return '';
+
+            return `
+                <div class="bg-white border border-slate-100 rounded-xl p-5 shadow-sm break-inside-avoid">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-1 h-4 bg-${sub.color}-500 rounded-full"></span>
+                            <h4 class="font-bold text-slate-800 text-sm">${sub.title} 策略建议</h4>
+                        </div>
+                        ${badge}
+                    </div>
+                    
+                    <div class="space-y-3">
+                        <!-- 教师 -->
+                        <div class="bg-slate-50 p-3 rounded-lg border-l-2 border-indigo-400">
+                            <p class="text-[10px] font-bold text-indigo-500 uppercase mb-1 flex items-center gap-1">
+                                <i class="fas fa-chalkboard-teacher"></i> 给老师 (Teacher Intervention)
+                            </p>
+                            <p class="text-xs text-slate-700 leading-relaxed">${content.teacher}</p>
+                        </div>
+                        <!-- 学生 -->
+                        <div class="bg-slate-50 p-3 rounded-lg border-l-2 border-amber-400">
+                            <p class="text-[10px] font-bold text-amber-600 uppercase mb-1 flex items-center gap-1">
+                                <i class="fas fa-user-astronaut"></i> 给学生 (Student Role)
+                            </p>
+                            <p class="text-xs text-slate-700 leading-relaxed">${content.student}</p>
+                        </div>
+                        <!-- 家长 -->
+                        <div class="bg-slate-50 p-3 rounded-lg border-l-2 border-pink-400">
+                            <p class="text-[10px] font-bold text-pink-600 uppercase mb-1 flex items-center gap-1">
+                                <i class="fas fa-home"></i> 给家长 (Home Support)
+                            </p>
+                            <p class="text-xs text-slate-700 leading-relaxed">${content.parent}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>
